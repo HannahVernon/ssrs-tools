@@ -62,6 +62,7 @@ explicit confirmation.
 ssrs-tools/
     Remove-SsrsFolderItems.ps1   Remove all Reports and Datasets from one SSRS folder
     Deploy-SsrsFolderItems.ps1   Deploy all Reports and Datasets from a local folder into one SSRS folder
+    Download-SsrsFolderItems.ps1 Download all Reports and Datasets from one SSRS folder to a local folder
     README.md                    Human-facing overview and usage
     AGENT-README.md              This file
     LICENSE                      MIT licence
