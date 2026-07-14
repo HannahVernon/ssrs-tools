@@ -61,6 +61,8 @@ explicit confirmation.
 ```
 ssrs-tools/
     Remove-SsrsFolderItems.ps1   Remove all Reports and Datasets from one SSRS folder
+    Deploy-SsrsFolderItems.ps1   Deploy all Reports and Datasets from a local folder into one SSRS folder
+    Download-SsrsFolderItems.ps1 Download all Reports and Datasets from one SSRS folder to a local folder
     README.md                    Human-facing overview and usage
     AGENT-README.md              This file
     LICENSE                      MIT licence
@@ -72,7 +74,8 @@ ssrs-tools/
 
 All scripts talk to the SSRS REST API at `{PortalUrl}/api/v2.0`.  Listing a
 folder's children uses `GET /Folders(Path='/x')/CatalogItems`; deleting an item
-uses `DELETE /CatalogItems({id})`.
+uses `DELETE /CatalogItems({id})`; uploading an item uses `POST /CatalogItems`
+(with base64 `Content`) to create or `PUT /CatalogItems({id})` to overwrite.
 
 ## Contacts
 
