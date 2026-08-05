@@ -93,7 +93,8 @@ $typeMap = @{
 }
 
 # --- Normalize inputs ---------------------------------------------------------
-$portal = $PortalUrl.TrimEnd('/')
+$portal = $PortalUrl.Trim().TrimEnd('/')
+if ($portal -notmatch '^(?i)https?://') { $portal = "https://$portal" }
 if ($portal -match '(?i)/api/v2\.0$') { $portal = $portal -replace '(?i)/api/v2\.0$', '' }
 $apiBase = "$portal/api/v2.0"
 $folder  = '/' + $FolderPath.Trim().Trim('/')

@@ -38,7 +38,7 @@ Key parameters:
 
 Parameter | Description
 --------- | -----------
-`-PortalUrl` | SSRS web portal base URL (do not include `/api/v2.0`; it is appended automatically).
+`-PortalUrl` | SSRS web portal base URL (do not include `/api/v2.0`; it is appended automatically).  If no scheme is given, `https://` is assumed.
 `-FolderPath` | Catalog folder whose items are removed, for example `/MyReportsFolder`.
 `-Type` | Catalog item types to remove.  Defaults to `Report` and `DataSet`.  Add `DataSource` only if you really mean to remove data sources.
 `-Credential` | Optional `PSCredential`.  When omitted, the current Windows identity is used.
@@ -72,7 +72,7 @@ Key parameters:
 
 Parameter | Description
 --------- | -----------
-`-PortalUrl` | SSRS web portal base URL (no `/api/v2.0`).
+`-PortalUrl` | SSRS web portal base URL (no `/api/v2.0`).  If no scheme is given, `https://` is assumed.
 `-FolderPath` | Target catalog folder to deploy into, for example `/MyReportsFolder`.
 `-SourcePath` | Local directory containing the `.rdl` / `.rsd` files.
 `-Type` | Catalog item types to deploy.  Defaults to `Report` and `DataSet`.
@@ -104,7 +104,7 @@ Key parameters:
 
 Parameter | Description
 --------- | -----------
-`-PortalUrl` | SSRS web portal base URL (no `/api/v2.0`).
+`-PortalUrl` | SSRS web portal base URL (no `/api/v2.0`).  If no scheme is given, `https://` is assumed.
 `-FolderPath` | Source catalog folder to download from, for example `/MyReportsFolder`.
 `-DestinationPath` | Local directory to write the files to (created if missing).
 `-Type` | Catalog item types to download.  Defaults to `Report` and `DataSet`.
