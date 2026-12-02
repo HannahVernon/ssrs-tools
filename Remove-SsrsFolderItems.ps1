@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Removes all Reports and Datasets from a single folder on a specific SSRS site,
+    Removes selected Reports and Datasets from a single folder on a specific SSRS site,
     after showing the site, the folder, and the full list of items to be removed,
     and requiring an explicit confirmation.
 
@@ -10,14 +10,16 @@
     an explicit -Credential.  Only immediate children of the target folder are
     affected (the operation is NOT recursive) and only items whose Type is in
     -Type (default: Report, DataSet) are removed.  DataSource items are left alone
-    unless you explicitly add 'DataSource' to -Type.
+    unless you explicitly add 'DataSource' to -Type.  Use -Name to limit the
+    operation to one or more exact, case-insensitive item names.
 
     The script prints:
       - the SSRS site (portal URL and host) it is connected to,
       - the affected folder,
       - every item that will be removed,
     then requires the operator to type the folder name to confirm.  Supports
-    -WhatIf and -Confirm; use -Force to skip the typed confirmation in automation.
+    -WhatIf and -Confirm; use -Force to skip all confirmation prompts in
+    automation.
 
 .PARAMETER PortalUrl
     The SSRS web portal base URL, e.g. https://qa-mb-db.corp.teranet.ca/reports
@@ -30,12 +32,16 @@
 .PARAMETER Type
     Catalog item types to remove.  Defaults to Report and DataSet.
 
+.PARAMETER Name
+    One or more exact item names to remove.  Matching is case-insensitive.  When
+    omitted, all items matching -Type are removed.
+
 .PARAMETER Credential
     Optional PSCredential for the SSRS site.  When omitted, the current Windows
     identity is used (-UseDefaultCredentials).
 
 .PARAMETER Force
-    Skip the interactive typed confirmation.  Deletion still honours -WhatIf.
+    Skip all confirmation prompts.  Deletion still honours -WhatIf.
 
 .EXAMPLE
     .\Remove-SsrsFolderItems.ps1 -PortalUrl https://qa-mb-db.corp.teranet.ca/reports -FolderPath /MBPPRReports -WhatIf
@@ -48,6 +54,11 @@
 
     Shows the preview, prompts for the typed folder-name confirmation, then removes
     all Reports and Datasets from /MBPPRReports.
+
+.EXAMPLE
+    .\Remove-SsrsFolderItems.ps1 -PortalUrl https://qa-mb-db.corp.teranet.ca/reports -FolderPath /MBPPRReports -Type Report -Name AccountSummary -Force
+
+    Removes only AccountSummary without prompting for confirmation.
 
 .NOTES
     Author : Hannah Vernon
@@ -65,12 +76,16 @@ param (
     [ValidateSet('Report', 'DataSet', 'DataSource')]
     [string[]] $Type = @('Report', 'DataSet'),
 
+    [ValidateNotNullOrEmpty()]
+    [string[]] $Name,
+
     [System.Management.Automation.PSCredential] $Credential,
 
     [switch] $Force
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Force) { $ConfirmPreference = 'None' }
 
 # --- Normalize inputs ---------------------------------------------------------
 $portal = $PortalUrl.Trim().TrimEnd('/')
@@ -115,14 +130,25 @@ if ($folderItem.Type -ne 'Folder') {
 
 Write-Host 'Folder      : ' -NoNewline; Write-Host "$($folderItem.Path)" -ForegroundColor Cyan
 Write-Host ("Item types  : {0}" -f ($Type -join ', '))
+if ($Name) { Write-Host ("Item names  : {0}" -f ($Name -join ', ')) }
 
 # --- Gather the items to remove (immediate children only) ---------------------
+$nameFilter = @($Name | ForEach-Object { $_.Trim() })
 $children = (Invoke-Ssrs "/Folders(Path='$folder')/CatalogItems").value
-$targets  = @($children | Where-Object { $Type -contains $_.Type } | Sort-Object Type, Name)
+$targets  = @($children |
+    Where-Object {
+        $Type -contains $_.Type -and
+        ($nameFilter.Count -eq 0 -or $nameFilter -contains $_.Name)
+    } |
+    Sort-Object Type, Name)
 
 Write-Host ''
 if ($targets.Count -eq 0) {
-    Write-Host "No matching items ($($Type -join ', ')) found in '$folder'. Nothing to do." -ForegroundColor Yellow
+    if ($nameFilter.Count -gt 0) {
+        Write-Host "No matching items (types: $($Type -join ', '); names: $($nameFilter -join ', ')) found in '$folder'. Nothing to do." -ForegroundColor Yellow
+    } else {
+        Write-Host "No matching items ($($Type -join ', ')) found in '$folder'. Nothing to do." -ForegroundColor Yellow
+    }
     return
 }
 

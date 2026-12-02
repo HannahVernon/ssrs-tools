@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Downloads all Reports and Datasets from a folder on a specific SSRS site to a
+    Downloads selected Reports and Datasets from a folder on a specific SSRS site to a
     local directory, after showing the site, the source folder, the destination,
     and the full list of items to be downloaded, and requiring an explicit
     confirmation.
@@ -19,7 +19,8 @@
     Files are written with their exact server bytes (BOM preserved).  Existing
     local files are overwritten only when -Force is supplied; otherwise they are
     skipped.  Connects with the current Windows identity by default, or with an
-    explicit -Credential.  Supports -WhatIf and -Confirm.
+    explicit -Credential.  Supports -WhatIf and -Confirm.  Use -Force to overwrite
+    existing files and skip all confirmation prompts.
 
 .PARAMETER PortalUrl
     The SSRS web portal base URL, e.g. https://qa-mb-db.corp.teranet.ca/reports
@@ -35,12 +36,16 @@
 .PARAMETER Type
     Catalog item types to download.  Defaults to Report and DataSet.
 
+.PARAMETER Name
+    One or more exact item names to download, without file extensions.  Matching
+    is case-insensitive.  When omitted, all items matching -Type are downloaded.
+
 .PARAMETER Credential
     Optional PSCredential for the SSRS site.  When omitted, the current Windows
     identity is used (-UseDefaultCredentials).
 
 .PARAMETER Force
-    Overwrite existing local files, and skip the interactive typed confirmation.
+    Overwrite existing local files and skip all confirmation prompts.
     Download still honours -WhatIf.
 
 .EXAMPLE
@@ -54,6 +59,12 @@
 
     Downloads all Reports and Datasets from /MBPPRReports into the local folder,
     overwriting existing files, without the typed confirmation.
+
+.EXAMPLE
+    .\Download-SsrsFolderItems.ps1 -PortalUrl https://qa-mb-db.corp.teranet.ca/reports -FolderPath /MBPPRReports -DestinationPath C:\Temp\MBPPRReports -Type Report -Name AccountSummary -Force
+
+    Downloads only AccountSummary.rdl, overwrites an existing local file, and does
+    not prompt for confirmation.
 
 .NOTES
     Author : Hannah Vernon
@@ -73,12 +84,16 @@ param (
     [ValidateSet('Report', 'DataSet')]
     [string[]] $Type = @('Report', 'DataSet'),
 
+    [ValidateNotNullOrEmpty()]
+    [string[]] $Name,
+
     [System.Management.Automation.PSCredential] $Credential,
 
     [switch] $Force
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Force) { $ConfirmPreference = 'None' }
 
 # --- Type -> extension mapping ------------------------------------------------
 $extMap = @{ 'Report' = '.rdl'; 'DataSet' = '.rsd' }
@@ -121,15 +136,26 @@ if ($folderItem.Type -ne 'Folder') { throw "Path '$folder' is a '$($folderItem.T
 Write-Host 'Source folder: ' -NoNewline; Write-Host "$($folderItem.Path)" -ForegroundColor Cyan
 Write-Host 'Destination : ' -NoNewline; Write-Host $DestinationPath -ForegroundColor Cyan
 Write-Host ("Item types  : {0}" -f ($Type -join ', '))
+if ($Name) { Write-Host ("Item names  : {0}" -f ($Name -join ', ')) }
 Write-Host ("Overwrite   : {0}" -f [bool]$Force)
 
 # --- Gather the items to download (immediate children only) -------------------
+$nameFilter = @($Name | ForEach-Object { $_.Trim() })
 $children = (Invoke-Ssrs "/Folders(Path='$folder')/CatalogItems").value
-$targets  = @($children | Where-Object { $Type -contains $_.Type } | Sort-Object Type, Name)
+$targets  = @($children |
+    Where-Object {
+        $Type -contains $_.Type -and
+        ($nameFilter.Count -eq 0 -or $nameFilter -contains $_.Name)
+    } |
+    Sort-Object Type, Name)
 
 Write-Host ''
 if ($targets.Count -eq 0) {
-    Write-Host "No matching items ($($Type -join ', ')) found in '$folder'. Nothing to do." -ForegroundColor Yellow
+    if ($nameFilter.Count -gt 0) {
+        Write-Host "No matching items (types: $($Type -join ', '); names: $($nameFilter -join ', ')) found in '$folder'. Nothing to do." -ForegroundColor Yellow
+    } else {
+        Write-Host "No matching items ($($Type -join ', ')) found in '$folder'. Nothing to do." -ForegroundColor Yellow
+    }
     return
 }
 

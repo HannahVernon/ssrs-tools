@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Deploys all Reports and Datasets from a local folder to a folder on a specific
+    Deploys selected Reports and Datasets from a local folder to a folder on a specific
     SSRS site, after showing the site, the target folder, the source path, and the
     full list of items to be deployed, and requiring an explicit confirmation.
 
@@ -36,6 +36,10 @@
 .PARAMETER Type
     Catalog item types to deploy.  Defaults to Report and DataSet.
 
+.PARAMETER Name
+    One or more exact item names to deploy, without file extensions.  Matching is
+    case-insensitive.  When omitted, all items matching -Type are deployed.
+
 .PARAMETER Overwrite
     Replace items that already exist in the target folder.  Without this switch,
     existing items are skipped.
@@ -45,7 +49,7 @@
     identity is used (-UseDefaultCredentials).
 
 .PARAMETER Force
-    Skip the interactive typed confirmation.  Deployment still honours -WhatIf.
+    Skip all confirmation prompts.  Deployment still honours -WhatIf.
 
 .EXAMPLE
     .\Deploy-SsrsFolderItems.ps1 -PortalUrl https://qa-mb-db.corp.teranet.ca/reports -FolderPath /MBPPRReports -SourcePath C:\Dev\MBPPRReports -WhatIf
@@ -58,6 +62,11 @@
 
     Deploys and replaces all Reports and Datasets in /MBPPRReports from the local
     project folder, after the typed confirmation.
+
+.EXAMPLE
+    .\Deploy-SsrsFolderItems.ps1 -PortalUrl https://qa-mb-db.corp.teranet.ca/reports -FolderPath /MBPPRReports -SourcePath C:\Dev\MBPPRReports -Type Report -Name AccountSummary -Overwrite -Force
+
+    Replaces only AccountSummary.rdl without prompting for confirmation.
 
 .NOTES
     Author : Hannah Vernon
@@ -77,6 +86,9 @@ param (
     [ValidateSet('Report', 'DataSet')]
     [string[]] $Type = @('Report', 'DataSet'),
 
+    [ValidateNotNullOrEmpty()]
+    [string[]] $Name,
+
     [switch] $Overwrite,
 
     [System.Management.Automation.PSCredential] $Credential,
@@ -85,6 +97,7 @@ param (
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Force) { $ConfirmPreference = 'None' }
 
 # --- Type -> extension / odata mapping ----------------------------------------
 $typeMap = @{
@@ -158,12 +171,16 @@ Write-Host 'Server host : ' -NoNewline; Write-Host $serverHost -ForegroundColor 
 Write-Host 'Target folder: ' -NoNewline; Write-Host $folder -ForegroundColor Cyan
 Write-Host 'Source path : ' -NoNewline; Write-Host $sourceDir -ForegroundColor Cyan
 Write-Host ("Item types  : {0}" -f ($Type -join ', '))
+if ($Name) { Write-Host ("Item names  : {0}" -f ($Name -join ', ')) }
 Write-Host ("Overwrite   : {0}" -f [bool]$Overwrite)
 
 # --- Gather local files -------------------------------------------------------
+$nameFilter = @($Name | ForEach-Object { $_.Trim() })
 $plan = foreach ($t in $Type) {
     $map = $typeMap[$t]
-    Get-ChildItem -LiteralPath $sourceDir -Filter "*$($map.Extension)" -File | ForEach-Object {
+    Get-ChildItem -LiteralPath $sourceDir -Filter "*$($map.Extension)" -File |
+        Where-Object { $nameFilter.Count -eq 0 -or $nameFilter -contains $_.BaseName } |
+        ForEach-Object {
         [pscustomobject]@{
             Type      = $t
             Order     = $map.Order
@@ -178,7 +195,11 @@ $plan = @($plan | Sort-Object Order, Name)
 
 Write-Host ''
 if ($plan.Count -eq 0) {
-    Write-Host "No matching files ($($Type -join ', ')) found in '$sourceDir'. Nothing to do." -ForegroundColor Yellow
+    if ($nameFilter.Count -gt 0) {
+        Write-Host "No matching files (types: $($Type -join ', '); names: $($nameFilter -join ', ')) found in '$sourceDir'. Nothing to do." -ForegroundColor Yellow
+    } else {
+        Write-Host "No matching files ($($Type -join ', ')) found in '$sourceDir'. Nothing to do." -ForegroundColor Yellow
+    }
     return
 }
 
